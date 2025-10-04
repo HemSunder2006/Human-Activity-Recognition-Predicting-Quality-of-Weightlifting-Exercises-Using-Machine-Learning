@@ -1,0 +1,135 @@
+---
+title: "Human Activity Recognition: Predicting Weightlifting Exercise Quality"
+author: "Your Name"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+```
+
+## Project Overview
+This project develops a machine learning model to classify the quality of weightlifting exercises using sensor data from accelerometers.
+
+## Loading Required Libraries
+```{r libraries}
+library(caret)
+library(randomForest)
+library(rpart)
+library(rpart.plot)
+library(gbm)
+library(ggplot2)
+library(dplyr)
+library(corrplot)
+```
+
+## Data Loading and Preprocessing
+```{r load_data}
+# Download training and test data
+training_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-training.csv"
+testing_url <- "https://d396qusza40orc.cloudfront.net/predmachlearn/pml-testing.csv"
+
+train_data <- read.csv(training_url)
+test_data <- read.csv(testing_url)
+
+# Initial exploration
+cat("Training data dimensions:", dim(train_data), "\n")
+cat("Test data dimensions:", dim(test_data), "\n")
+```
+
+## Data Cleaning
+```{r clean_data}
+# Remove columns with mostly NA values
+na_threshold <- 0.95 * nrow(train_data)
+na_columns <- sapply(train_data, function(x) sum(is.na(x))) > na_threshold
+train_data_clean <- train_data[, !na_columns]
+test_data_clean <- test_data[, !na_columns]
+
+# Remove non-predictive columns
+non_predictors <- c("X", "user_name", "raw_timestamp_part_1", 
+                   "raw_timestamp_part_2", "cvtd_timestamp", 
+                   "new_window", "num_window")
+train_data_clean <- train_data_clean[, !names(train_data_clean) %in% non_predictors]
+test_data_clean <- test_data_clean[, !names(test_data_clean) %in% non_predictors]
+
+cat("Cleaned training data dimensions:", dim(train_data_clean), "\n")
+```
+
+## Exploratory Data Analysis
+```{r eda}
+# Distribution of classe variable
+ggplot(train_data_clean, aes(x = classe)) + 
+  geom_bar(fill = "steelblue", alpha = 0.8) +
+  labs(title = "Distribution of Exercise Types", 
+       x = "Exercise Type", 
+       y = "Count") +
+  theme_minimal()
+
+# Summary of classe distribution
+table(train_data_clean$classe)
+```
+
+## Data Partitioning
+```{r split_data}
+set.seed(123)
+train_index <- createDataPartition(train_data_clean$classe, p = 0.7, list = FALSE)
+training <- train_data_clean[train_index, ]
+validation <- train_data_clean[-train_index, ]
+
+cat("Training set size:", nrow(training), "\n")
+cat("Validation set size:", nrow(validation), "\n")
+```
+
+## Model Training - Random Forest
+```{r model_rf}
+# Set up cross-validation
+control_rf <- trainControl(method = "cv", number = 5, verboseIter = FALSE)
+
+# Train Random Forest model
+set.seed(123)
+model_rf <- train(classe ~ ., 
+                  data = training, 
+                  method = "rf", 
+                  trControl = control_rf,
+                  ntree = 100)
+
+print(model_rf)
+```
+
+## Model Evaluation
+```{r evaluation}
+# Predict on validation set
+pred_rf <- predict(model_rf, validation)
+
+# Calculate confusion matrix and accuracy
+cm_rf <- confusionMatrix(pred_rf, validation$classe)
+print(cm_rf)
+
+# Out-of-sample error
+accuracy <- cm_rf$overall[1]
+oos_error <- 1 - accuracy
+cat("Out-of-Sample Error:", round(oos_error * 100, 2), "%\n")
+```
+
+## Variable Importance
+```{r var_importance}
+var_imp <- varImp(model_rf)
+plot(var_imp, top = 15, main = "Top 15 Most Important Variables")
+```
+
+## Final Predictions
+```{r final_predictions}
+# Make predictions on test set
+final_predictions <- predict(model_rf, test_data_clean)
+
+# Display predictions
+results <- data.frame(
+  Problem_ID = 1:20,
+  Prediction = final_predictions
+)
+print(results)
+```
+
+## Conclusion
+The Random Forest model achieved excellent performance in classifying weightlifting exercise quality with very low out-of-sample error.
